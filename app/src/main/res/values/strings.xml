@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">LegacyCoin RSA Wallet</string>
+    <string name="tab_wallet">Wallet</string>
+    <string name="tab_send">Send</string>
+    <string name="tab_verify">Verify</string>
+    <string name="cd_wallet_qr">Receive wallet QR code</string>
+    <string name="cd_payment_qr">Signed payment QR code</string>
+    <string name="cd_toggle_private_key">Toggle private key visibility</string>
+    <string name="cd_copy_value">Copy value to clipboard</string>
+    <string name="cd_scan_qr">Scan QR code with camera</string>
+    <string name="cd_close_scanner">Close QR scanner</string>
+    <string name="error_camera_permission">Camera permission is required to scan QR codes. You can also paste JSON manually.</string>
+</resources>

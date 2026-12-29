@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Authenticated user's LegacyCoin RSA wallet state and cloud balance.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this wallet."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Current wallet coin balance stored in Firestore."
+        },
+        "activeBitSize": {
+          "type": "string",
+          "enum": ["RSA_80", "RSA_2048", "ML_DSA_44"],
+          "description": "Active cryptographic wallet mode."
+        },
+        "walletAddress": {
+          "type": "string",
+          "description": "Derived rsa1_ wallet address for the active keypair."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when wallet was initialized (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest balance or wallet update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "balance",
+        "activeBitSize",
+        "walletAddress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicWalletEntry": {
+      "title": "PublicWalletEntry",
+      "description": "Public RSA wallet directory entry mapping rsa1_ address to owner UID and public key (n, e).",
+      "type": "object",
+      "properties": {
+        "walletAddress": {
+          "type": "string",
+          "description": "Derived rsa1_ wallet address."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner."
+        },
+        "bitSize": {
+          "type": "string",
+          "enum": ["RSA_80", "RSA_2048", "ML_DSA_44"],
+          "description": "Key strength / algorithm of this public wallet."
+        },
+        "algo": {
+          "type": "string",
+          "description": "Algorithm tag (RSA or ML-DSA-44)."
+        },
+        "pk": {
+          "type": "string",
+          "description": "Base45-encoded ML-DSA-44 public key."
+        },
+        "n": {
+          "type": "string",
+          "description": "RSA public modulus n in decimal."
+        },
+        "e": {
+          "type": "string",
+          "description": "RSA public exponent e in decimal."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["walletAddress", "ownerUid", "bitSize", "n", "e", "createdAt", "updatedAt"]
+    },
+    "CloudTransfer": {
+      "title": "CloudTransfer",
+      "description": "Signed RSA or ML-DSA-44 coin transfer queued in Firestore for delivery and claiming by the recipient wallet.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromAddress": { "type": "string" },
+        "toAddress": { "type": "string" },
+        "amount": { "type": "number" },
+        "nonce": { "type": "string" },
+        "algo": { "type": "string" },
+        "pk": { "type": "string" },
+        "n": { "type": "string" },
+        "e": { "type": "string" },
+        "sig": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["UNCLAIMED", "CLAIMED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUid",
+        "toUid",
+        "fromAddress",
+        "toAddress",
+        "amount",
+        "nonce",
+        "n",
+        "e",
+        "sig",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpentNonce": {
+      "title": "SpentNonce",
+      "description": "Recorded transaction nonce used to prevent replay attacks.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "nonce": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "nonce", "createdAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Audit log of signed sends, verified credits, and compromised-key drain detections.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["SEND", "RECEIVE", "THEFT_DRAIN"]
+        },
+        "fromAddress": { "type": "string" },
+        "toAddress": { "type": "string" },
+        "amount": { "type": "number" },
+        "nonce": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "type",
+        "fromAddress",
+        "toAddress",
+        "amount",
+        "nonce",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "Per-user wallet document storing cloud balance and active wallet metadata."
+    },
+    "/users/{userId}/spentNonces/{nonceHash}": {
+      "schema": { "$ref": "#/entities/SpentNonce" },
+      "description": "Subcollection tracking spent transaction nonces for replay protection."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Subcollection logging verified wallet transactions."
+    },
+    "/wallets/{walletAddress}": {
+      "schema": { "$ref": "#/entities/PublicWalletEntry" },
+      "description": "Public directory mapping rsa1_ addresses to owner UIDs and RSA public keys."
+    },
+    "/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/CloudTransfer" },
+      "description": "Signed RSA coin transfers delivered across wallets via Firestore."
+    }
+  }
+}

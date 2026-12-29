@@ -1,0 +1,248 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserWallet(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.balance is number &&
+             data.balance >= 0 &&
+             data.balance <= 1000000000 &&
+             data.activeBitSize is string &&
+             (data.activeBitSize == 'RSA_80' || data.activeBitSize == 'RSA_2048' || data.activeBitSize == 'ML_DSA_44') &&
+             data.walletAddress is string &&
+             data.walletAddress.size() >= 5 &&
+             data.walletAddress.size() <= 64 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidPublicWallet(data, walletAddress) {
+      return data.walletAddress is string &&
+             data.walletAddress == walletAddress &&
+             data.ownerUid is string &&
+             data.ownerUid.size() >= 1 &&
+             data.ownerUid.size() <= 128 &&
+             data.bitSize is string &&
+             (data.bitSize == 'RSA_80' || data.bitSize == 'RSA_2048' || data.bitSize == 'ML_DSA_44') &&
+             (!('algo' in data) || (data.algo is string && data.algo.size() >= 1 && data.algo.size() <= 32)) &&
+             (!('pk' in data) || (data.pk is string && data.pk.size() <= 2500)) &&
+             data.n is string &&
+             data.n.size() <= 1024 &&
+             data.e is string &&
+             data.e.size() <= 32 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCloudTransfer(data) {
+      return data.fromUid is string &&
+             data.fromUid.size() >= 1 &&
+             data.fromUid.size() <= 128 &&
+             data.toUid is string &&
+             data.toUid.size() >= 1 &&
+             data.toUid.size() <= 128 &&
+             data.fromAddress is string &&
+             data.fromAddress.size() >= 3 &&
+             data.fromAddress.size() <= 64 &&
+             data.toAddress is string &&
+             data.toAddress.size() >= 3 &&
+             data.toAddress.size() <= 64 &&
+             data.amount is number &&
+             data.amount > 0 &&
+             data.amount <= 1000000000 &&
+             data.nonce is string &&
+             data.nonce.size() >= 1 &&
+             data.nonce.size() <= 128 &&
+             (!('algo' in data) || (data.algo is string && data.algo.size() >= 1 && data.algo.size() <= 32)) &&
+             (!('pk' in data) || (data.pk is string && data.pk.size() <= 2500)) &&
+             data.n is string &&
+             data.n.size() <= 1024 &&
+             data.e is string &&
+             data.e.size() <= 32 &&
+             data.sig is string &&
+             data.sig.size() >= 1 &&
+             data.sig.size() <= 5000 &&
+             data.status is string &&
+             (data.status == 'UNCLAIMED' || data.status == 'CLAIMED') &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSpentNonce(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.nonce is string &&
+             data.nonce.size() >= 1 &&
+             data.nonce.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidWalletTransaction(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.type is string &&
+             (data.type == 'SEND' || data.type == 'RECEIVE' || data.type == 'THEFT_DRAIN') &&
+             data.fromAddress is string &&
+             data.fromAddress.size() >= 3 &&
+             data.fromAddress.size() <= 64 &&
+             data.toAddress is string &&
+             data.toAddress.size() >= 3 &&
+             data.toAddress.size() <= 64 &&
+             data.amount is number &&
+             data.amount > 0 &&
+             data.amount <= 1000000000 &&
+             data.nonce is string &&
+             data.nonce.size() >= 1 &&
+             data.nonce.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'balance', 'activeBitSize', 'walletAddress', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'balance', 'activeBitSize', 'walletAddress', 'createdAt', 'updatedAt']) &&
+                       isValidUserWallet(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasAll(['userId', 'balance', 'activeBitSize', 'walletAddress', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'balance', 'activeBitSize', 'walletAddress', 'createdAt', 'updatedAt']) &&
+                       isValidUserWallet(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'balance', 'activeBitSize', 'walletAddress', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /spentNonces/{nonceHash} {
+        allow get: if isOwner(userId) && isValidId(nonceHash);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(nonceHash) &&
+                         incoming().keys().hasAll(['userId', 'nonce', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'nonce', 'createdAt']) &&
+                         isValidSpentNonce(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(nonceHash);
+      }
+
+      match /transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(txId) &&
+                         incoming().keys().hasAll(['userId', 'type', 'fromAddress', 'toAddress', 'amount', 'nonce', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'type', 'fromAddress', 'toAddress', 'amount', 'nonce', 'createdAt']) &&
+                         isValidWalletTransaction(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(txId);
+      }
+    }
+
+    match /wallets/{walletAddress} {
+      allow get: if isSignedIn() && isValidId(walletAddress);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(walletAddress) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['walletAddress', 'ownerUid', 'bitSize', 'n', 'e', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['walletAddress', 'ownerUid', 'bitSize', 'algo', 'pk', 'n', 'e', 'createdAt', 'updatedAt']) &&
+                       isValidPublicWallet(incoming(), walletAddress);
+
+      allow update: if isSignedIn() &&
+                       isValidId(walletAddress) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasAll(['walletAddress', 'ownerUid', 'bitSize', 'n', 'e', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['walletAddress', 'ownerUid', 'bitSize', 'algo', 'pk', 'n', 'e', 'createdAt', 'updatedAt']) &&
+                       isValidPublicWallet(incoming(), walletAddress) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['bitSize', 'algo', 'pk', 'n', 'e', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(walletAddress) && existing().ownerUid == request.auth.uid;
+    }
+
+    match /transfers/{transferId} {
+      allow get: if isSignedIn() &&
+                    isValidId(transferId) &&
+                    (resource == null || existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(transferId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().status == 'UNCLAIMED' &&
+                       incoming().keys().hasAll(['fromUid', 'toUid', 'fromAddress', 'toAddress', 'amount', 'nonce', 'n', 'e', 'sig', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fromUid', 'toUid', 'fromAddress', 'toAddress', 'amount', 'nonce', 'algo', 'pk', 'n', 'e', 'sig', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidCloudTransfer(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(transferId) &&
+                       existing().toUid == request.auth.uid &&
+                       existing().status == 'UNCLAIMED' &&
+                       incoming().status == 'CLAIMED' &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().fromAddress == existing().fromAddress &&
+                       incoming().toAddress == existing().toAddress &&
+                       incoming().amount == existing().amount &&
+                       incoming().nonce == existing().nonce &&
+                       (!('algo' in existing()) || incoming().algo == existing().algo) &&
+                       (!('pk' in existing()) || incoming().pk == existing().pk) &&
+                       incoming().n == existing().n &&
+                       incoming().e == existing().e &&
+                       incoming().sig == existing().sig &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudTransfer(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

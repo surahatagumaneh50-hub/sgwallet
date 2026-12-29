@@ -1,0 +1,6 @@
+{
+  "name": "LegacyCoin RSA Wallet",
+  "description": "Educational dark-mode cryptocurrency wallet demonstrating real BigInteger RSA-80 and RSA-2048 cryptography, QR payment signing, replay protection, and key compromise detection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
